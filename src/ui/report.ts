@@ -17,8 +17,8 @@ export function reportHtml(wb: Workbook, name: string, issues: Issue[]): string 
   const n = (s: string) => issues.filter(i => i.rule.severity === s).length, total = [...wb.formulas()].length, ch = wb.changes()
   const sheets = wb.sheets.filter(s => s.path).map(s => `<tr><td>${esc(s.name)}</td><td class="n">${[...s.cells.values()].filter(c => c.formula).length}</td><td class="n">${issues.filter(i => i.cells[0].sheet === s).length}</td></tr>`).join('')
   return `<!doctype html><html lang="ko"><meta charset="utf-8"><title>${esc(name)} 수식 검증 보고서</title><style>
-body{font:14px/1.6 "맑은 고딕",sans-serif;color:#1c211e;max-width:1100px;margin:40px auto;padding:0 24px}h1{font-size:22px}h2{font-size:16px;margin-top:32px}
-table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #d9dedb;padding:8px 10px;text-align:left;vertical-align:top}th{background:#f1f4f2}
+body{font:14px/1.6 "맑은 고딕",sans-serif;color:#1c211e;max-width:1100px;margin:40px auto;padding:0 24px}h1{font-size:22px;color:#0b4a33}h2{font-size:16px;margin-top:32px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #d9dedb;padding:8px 10px;text-align:left;vertical-align:top}th{background:#dbe9e1;color:#0b4a33}
 code{font-family:Consolas,monospace;font-size:12.5px;word-break:break-all}.n{text-align:right}.error{color:#b3261e}.warning{color:#8a5300}.info{color:#3b5b8c}small{color:#5d6762}
 @media print{body{margin:0}tr{break-inside:avoid}}</style>
 <h1>수식 검증 보고서</h1><p>${esc(name)}<br><small>${new Date().toLocaleString('ko-KR')} · EXformula</small></p>
