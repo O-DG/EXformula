@@ -1,19 +1,28 @@
 # EXformula
 
-엑셀 수식의 구조와 계산 과정을 눈으로 확인하고, 잘못된 곳을 찾아 바로 고치는 Windows 프로그램입니다.
+엑셀 수식의 구조와 계산 과정을 눈으로 확인하고, 잘못된 곳을 찾아 바로 고치는 무료 Windows 프로그램입니다. Excel이 없어도 동작합니다.
 
-![구조 보기](docs/screenshot.png)
+**[설치판 내려받기](https://github.com/O-DG/EXformula/releases/latest/download/EXformula-Setup.exe)** · [무설치판](https://github.com/O-DG/EXformula/releases/latest/download/EXformula-Portable.exe) · [모든 버전과 변경 내용](https://github.com/O-DG/EXformula/releases)
+
+![수식을 트리로 펼친 구조 화면](docs/screenshot.png)
 
 ## 설치
 
-[Releases](https://github.com/O-DG/EXformula/releases)에서 받습니다. Windows 10/11 64비트용이며 Excel이 없어도 동작합니다.
+Windows 10/11 64비트에서 동작합니다.
 
 | 파일 | 용도 |
 |---|---|
-| `EXformula-Setup-x.y.z.exe` | 설치판. 관리자 권한 없이 현재 사용자에게 설치 |
-| `EXformula-Portable-x.y.z.exe` | 설치하지 않고 바로 실행 |
+| `EXformula-Setup.exe` | 설치판. 관리자 권한 없이 현재 사용자에게 설치 |
+| `EXformula-Portable.exe` | 설치하지 않고 바로 실행 |
 
-코드 서명이 없어서 처음 실행할 때 Windows SmartScreen 경고가 나올 수 있습니다. **추가 정보 → 실행**을 누르면 됩니다.
+코드 서명이 없어서 처음 실행할 때 Windows SmartScreen 경고가 나올 수 있습니다. 위 링크에서 받은 파일이라면 **추가 정보 → 실행**을 누르세요. 받은 파일이 원본인지 확인하려면 `Get-FileHash EXformula-Setup.exe`의 결과를 릴리스 페이지의 SHA-256과 비교하세요.
+
+## 처음 써 보기
+
+1. 시작 화면에서 **예제로 둘러보기**를 누르거나 `.xlsx` 파일을 창에 끌어다 놓습니다.
+2. 수식이 든 셀을 클릭하면 오른쪽 **구조** 탭에 수식이 트리로 펼쳐집니다.
+3. 아래 **검증 결과**에서 항목을 클릭하면 문제가 있는 셀로 이동합니다.
+4. 트리나 수식란에서 고치고 **적용**을 누른 뒤 저장합니다. 중요한 파일은 먼저 복사본을 만들어 두세요.
 
 ## 기능
 
@@ -53,9 +62,17 @@
 - 시트에는 표시 형식만 반영하고 색·글꼴·차트는 그리지 않습니다. 파일 안에는 그대로 남아 있습니다.
 - 파일은 컴퓨터 안에서만 처리하며 외부로 보내지 않습니다.
 
+## 문제 신고와 제안
+
+[Issues](https://github.com/O-DG/EXformula/issues)에 남겨 주세요. 수식과 기대한 결과, 프로그램 버전을 함께 적으면 빨리 확인할 수 있습니다. 올린 내용은 누구나 볼 수 있으니 회사 자료나 개인정보가 든 파일은 첨부하지 마세요.
+
 ## 개발
 
+Node.js 24에서 개발하고 시험했습니다.
+
 ```
+git clone https://github.com/O-DG/EXformula.git
+cd EXformula
 npm install
 npm start          # 빌드 후 실행
 npm test           # 단위 테스트
@@ -72,3 +89,11 @@ Electron 실행 파일이 없다는 오류가 나면 `node node_modules/electron
 | `src/core` | 수식 파서, 계산 엔진, xlsx 입출력, 검증 규칙 (화면과 무관) |
 | `src/ui` | 화면 |
 | `electron` | 창, 파일 접근 |
+
+## 라이선스
+
+[MIT](LICENSE). 개인과 회사 모두 무료로 쓰고, 고치고, 다시 배포할 수 있습니다. 배포할 때는 저작권 표시와 라이선스 문구를 남겨 주세요.
+
+포함된 라이브러리(React, fflate, SSF)의 라이선스는 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)에 있습니다.
+
+EXformula는 Microsoft와 관련이 없는 독립 프로그램입니다. Excel은 Microsoft의 상표입니다.
