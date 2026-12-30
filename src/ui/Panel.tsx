@@ -1,9 +1,11 @@
-import { formatFormula, tokenize } from '../core/parser'
+import { useRef } from 'react'
+import { FnHelp } from './Help'
+import { formatFormula, hasHole, tokenize, type Node } from '../core/parser'
 import { Code } from './Code'
 import { DepGraph } from './DepGraph'
 import { Steps } from './Steps'
 import { Tree } from './Tree'
-import { analyze, set, setDraft, toast, useStore, type Tab } from './store'
+import { analyze, editCell, editPos, homeSheet, set, setDraft, toast, treeText, useStore, type Analysis, type Tab } from './store'
 
 const TABS: [Tab, string][] = [['tree', '구조'], ['steps', '계산 단계'], ['graph', '참조 관계'], ['format', '정리해서 보기']]
 
@@ -16,13 +18,23 @@ export function Panel() {
       </div>
       <div className="pane">
         {s.tab === 'graph' ? <DepGraph />
+          : s.tab === 'tree' ? <TreePane />
           : !a.ast ? <div className="empty">{a.error ? <><b>수식을 해석할 수 없습니다.</b><p>{a.error.message}</p></> : <p>수식이 있는 셀을 선택하면 여기에 표시됩니다.</p>}</div>
-          : s.tab === 'tree' ? <Tree a={a} ast={a.ast} />
-          : s.tab === 'steps' ? <Steps a={a} ast={a.ast} />
+          : s.tab === 'steps' ? hasHole(a.ast) ? <div className="empty"><p>구조 탭에서 빈 칸을 채우면 계산 단계가 표시됩니다.</p></div> : <Steps a={a} ast={a.ast} />
           : <Formatted text={a.text} />}
       </div>
     </>
   )
+}
+
+function TreePane() {
+  const s = useStore(), text = treeText(s), a = analyze(s, text), pos = editPos(s), key = `${homeSheet(s)?.name}!${pos.row},${pos.col}`
+  const last = useRef<{ key: string; a: Analysis; ast: Node } | null>(null), cell = editCell(s)
+  if (cell?.spillOf !== undefined && s.draft === null) return <div className="empty"><p>배열 수식의 결과 셀입니다. 수식이 있는 첫 셀에서 편집하세요.</p></div>
+  if (a.ast) { last.current = { key, a, ast: a.ast }; return <Tree a={a} ast={a.ast} /> }
+  // 수식란에서 입력하는 도중에는 마지막으로 해석한 구조를 남겨 둔다
+  const l = last.current?.key === key ? last.current : null, msg = a.error?.message ?? '수식을 해석할 수 없습니다.'
+  return l ? <Tree a={l.a} ast={l.ast} frozen={msg} /> : <div className="empty"><b>수식을 해석할 수 없습니다.</b><p>{msg}</p>{s.help && <FnHelp name={s.help} />}</div>
 }
 
 function Formatted({ text }: { text: string }) {

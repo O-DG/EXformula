@@ -3,7 +3,8 @@ import { flushSync } from 'react-dom'
 import { show } from '../core/evaluate'
 import { formatValue } from '../core/functions'
 import { lint, type Issue } from '../core/lint'
-import { ParseError, parse, replaceSpans, shiftFormula, tokenize, type Node } from '../core/parser'
+import { firstHole, pathTo, type Edited, type Span } from '../core/edit'
+import { HOLE, ParseError, parse, shiftFormula, tokenize, type Node } from '../core/parser'
 import { quoteSheet, rectName, type Rect } from '../core/refs'
 import { blankXlsx, sampleXlsx } from '../core/sample'
 import { isErr, toText, type Value } from '../core/values'
@@ -36,6 +37,8 @@ interface State {
   /** 편집을 시작한 시트 (다른 시트를 보며 참조를 고를 수 있다) */
   home: Sheet | null
   node: { start: number; end: number } | null
+  /** 도움말을 보고 있는 함수 */
+  help: string | null
   tab: Tab
   bottom: 'issues' | 'changes'
   issues: Issue[]
@@ -48,7 +51,7 @@ interface State {
 }
 
 let state: State = {
-  wb: null, file: null, sheet: null, sel: { row: 0, col: 0, row2: 0, col2: 0 }, draft: null, caret: 0, point: null, home: null, node: null,
+  wb: null, file: null, sheet: null, sel: { row: 0, col: 0, row2: 0, col2: 0 }, draft: null, caret: 0, point: null, home: null, node: null, help: null,
   tab: 'tree', bottom: 'issues', issues: [], linting: null, busy: null, toast: null, highlight: true,
   theme: (localStorage.getItem('theme') as 'light' | 'dark') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), tick: 0,
 }
@@ -95,17 +98,25 @@ let homePos = { row: 0, col: 0 }
 /** 편집 대상 셀. 편집 중 다른 셀을 클릭해도 바뀌지 않는다 */
 export const editPos = (s: State) => (s.draft !== null ? homePos : { row: s.sel.row, col: s.sel.col })
 export const currentText = (s: State) => s.draft ?? cellInput(editCell(s))
+/** 구조 편집의 바탕이 되는 수식. 빈 셀은 빈 칸 하나, 값이 든 셀은 그 값에서 시작한다 */
+export function treeText(s: State): string {
+  const t = currentText(s)
+  if (t.startsWith('=')) return t.trim() === '=' ? '=' + HOLE : t
+  if (t === '') return '=' + HOLE
+  const v = s.draft === null ? editCell(s)?.value : t
+  return typeof v === 'string' ? `="${v.replace(/"/g, '""')}"` : '=' + t
+}
 
 /** 현재 수식을 해석하고 단계별 값을 계산한다 */
 let memo: { key: string; tick: number; sheet: Sheet | null; r: Analysis } | null = null
-export function analyze(s: State): Analysis {
-  const text = currentText(s), sheet = homeSheet(s), pos = editPos(s), key = `${pos.row},${pos.col},${text}`
+export function analyze(s: State, text = currentText(s)): Analysis {
+  const sheet = homeSheet(s), pos = editPos(s), key = `${pos.row},${pos.col},${text}`
   if (memo && memo.key === key && memo.tick === s.tick && memo.sheet === sheet) return memo.r
   const r: Analysis = { text, ast: null, error: null, trace: new Map(), value: undefined, known: true, why: '' }
   if (text.startsWith('=') && text.length > 1 && s.wb && sheet) {
     const c = sheet.get(pos.row, pos.col)
     try {
-      r.ast = parse(text)
+      r.ast = parse(text, true)
       if (!c?.locked) {
         const mode = s.draft === null ? c : s.wb.preview({ sheet, ...pos, input: text })
         const ev = s.wb.evaluator({ sheet, ...pos }, !!(mode?.dynamic || mode?.arrayRef))
@@ -207,14 +218,31 @@ export function showSheet(sheet: Sheet) {
   if (state.draft !== null) { set({ sheet, sel: { row: 0, col: 0, row2: 0, col2: 0 } }); return }
   set({ sheet, sel: { row: 0, col: 0, row2: 0, col2: 0 }, node: null })
 }
-export function setDraft(text: string, caret = text.length, focus = false) {
+/** 편집하는 동안의 실행 취소 기록. 연달아 입력한 글자는 하나로 묶는다 */
+let hist: { text: string; node: State['node']; kind: string; at: number }[] = [], hi = 0
+function record(text: string, node: State['node'], kind: string) {
+  const top = hist[hi], now = Date.now()
+  if (top?.text === text) return
+  if (hi > 0 && top.kind === kind && kind !== 'tree' && now - top.at < 800) { hist[hi] = { text, node, kind, at: now }; hist.length = hi + 1; return }
+  hist.length = hi + 1
+  hist.push({ text, node, kind, at: now }); hi++
+}
+export const canUndoDraft = (redo: boolean) => state.draft !== null && (redo ? hi < hist.length - 1 : hi > 0)
+export function undoDraft(redo = false) {
+  if (!canUndoDraft(redo)) return
+  const h = hist[(hi += redo ? 1 : -1)]
+  set({ draft: h.text, node: h.node, caret: h.text.length, point: null })
+}
+export function setDraft(text: string, caret = text.length, focus = false, node: State['node'] = null, kind = 'type') {
   if (!state.wb || !state.sheet) return
   if (state.draft === null) {
     const why = state.wb.editBlock(state.sheet, state.sel.row, state.sel.col)
     if (why) { toast(why, true); return }
     homePos = { row: state.sel.row, col: state.sel.col }
+    hist = [{ text: cellInput(state.sheet.get(homePos.row, homePos.col)), node: null, kind: 'start', at: 0 }]; hi = 0
   }
-  set({ draft: text, caret, home: state.home ?? state.sheet, point: null })
+  record(text, node, kind)
+  set({ draft: text, caret, home: state.home ?? state.sheet, point: null, node })
   if (focus) focusEditor(caret)
 }
 /** 다음 키 입력이 들어오기 전에 끝나도록 화면 갱신과 포커스 이동을 바로 처리한다 */
@@ -228,7 +256,7 @@ export function focusEditor(caret?: number) {
 export function cancel() {
   if (state.draft === null) return
   const h = state.home
-  set({ draft: null, point: null, home: null, node: null, sheet: h ?? state.sheet, sel: { ...homePos, row2: homePos.row, col2: homePos.col } })
+  set({ draft: null, point: null, home: null, node: null, help: null, sheet: h ?? state.sheet, sel: { ...homePos, row2: homePos.row, col2: homePos.col } })
   gridRef.current?.focus()
 }
 export function apply(edits: Edit[], msg?: string): boolean {
@@ -260,7 +288,7 @@ export function commit(dr = 0, dc = 0): boolean {
   if (!same) {
     if (draft.startsWith('=') && draft.length > 1) try { parse(draft) } catch (e) {
       const p = e as ParseError
-      toast(p.message, true); set({ sheet: home }); focusEditor(p.pos)
+      toast(p.message, true); set({ sheet: home, node: draft[p.pos] === HOLE ? { start: p.pos, end: p.pos + 1 } : null }); focusEditor(p.pos)
       return false
     }
     if (!apply([{ sheet: home, ...homePos, input: draft }])) return false
@@ -278,12 +306,35 @@ export function undo(redo = false) {
   set({ tick: state.tick + 1, sheet: c.sheet, sel: { row: c.row, col: c.col, row2: c.row, col2: c.col }, node: null })
   api.setDirty(wb.dirty); runLint()
 }
-/** 수식의 일부를 바꿔 편집 상태로 만든다 */
-export function replacePart(span: { start: number; end: number }, text: string, keepNode = true) {
-  const t = replaceSpans(currentText(state), [{ ...span, text }])
-  setDraft(t, span.start + text.length)
-  if (state.draft === t && keepNode) set({ node: { start: span.start, end: span.start + text.length } })
+/** 트리에서 노드를 고른다. 편집 중에 빈 칸이나 참조를 고르면 시트를 클릭해 바로 채울 수 있다 */
+export function selectNode(text: string, n: Node, off = false) {
+  const span = { start: n.start, end: n.end }
+  if (n.type === 'missing' && state.draft === null) { setDraft(text, n.end, false, span, 'tree'); if (state.draft === null) return }
+  const arm = state.draft !== null && !off && (n.type === 'missing' || n.type === 'ref')
+  set({ node: off ? null : span, help: null, point: arm ? span : null, ...(arm ? { caret: n.end } : {}) })
 }
+export function startPoint(text: string, span: Span) {
+  setDraft(text, span.end, false, span, 'tree')
+  if (state.draft === null) return
+  set({ point: span }); toast('시트에서 셀을 클릭하거나 끌어서 범위를 고르세요.')
+}
+/** 구조 편집 결과를 편집 중인 수식에 반영한다. seek이면 바뀐 부분의 첫 빈 칸으로 이동한다 */
+export function edit(f: () => Edited | null, seek = false): boolean {
+  try {
+    const e = f()
+    if (!e) return false
+    const ast = parse(e.text, true), path = pathTo(ast, e.node), n = (seek && path && firstHole(path[path.length - 1])) || path?.[path.length - 1] || ast
+    setDraft(e.text, n.end, false, { start: n.start, end: n.end }, 'tree')
+    if (state.draft !== e.text) return false
+    selectNode(e.text, n)
+    return true
+  } catch (err) { toast((err as Error).message, true); return false }
+}
+/** 시트에서 트리로 끌고 나갈 때, 시트를 누르며 넣었던 참조를 되돌린다 */
+export interface Snap { view: Pick<State, 'draft' | 'node' | 'caret' | 'point'>; hist: typeof hist; hi: number }
+export const snap = (): Snap => ({ view: { draft: state.draft, node: state.node, caret: state.caret, point: state.point }, hist: [...hist], hi })
+export function restore(p: Snap) { hist = p.hist; hi = p.hi; set(p.view) }
+export const refFor = (r: Rect) => (state.sheet === (state.home ?? state.sheet) ? '' : quoteSheet(state.sheet!.name) + '!') + rectName(r)
 
 /** 편집 중 시트를 클릭하면 참조를 넣을 수 있는 위치인지 */
 export function canPoint(): boolean {
@@ -296,7 +347,9 @@ export function pointTo(r: Rect) {
   if (draft === null || !sheet) return
   const at = point ?? { start: caret, end: caret }
   const ref = (sheet === home ? '' : quoteSheet(sheet.name) + '!') + rectName(r), end = at.start + ref.length
-  set({ draft: draft.slice(0, at.start) + ref + draft.slice(at.end), caret: end, point: { start: at.start, end } })
+  const text = draft.slice(0, at.start) + ref + draft.slice(at.end), span = { start: at.start, end }
+  record(text, span, 'point')
+  set({ draft: text, caret: end, point: span, node: span })
   focusEditor(end)
 }
 
