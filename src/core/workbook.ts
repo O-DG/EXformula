@@ -335,10 +335,10 @@ export class Workbook implements DataSource {
 
   // ── 편집 ──
   /** 문자열 입력을 셀 상태로 바꾼다. 수식이면 문법 오류를 던진다. */
-  private interpret(e: Edit, cur: Cell | undefined): CellState {
+  private interpret(e: Edit, cur: Cell | undefined, holes = false): CellState {
     const t = e.input
     if (t.startsWith('=') && t.length > 1) {
-      const ast = parse(t)
+      const ast = parse(t, holes)
       const multi = (n: Node) => { const d = this.depsOf(n, e.sheet, e.row, e.col).deps[0]; return !!d && (d.r1 !== d.r2 || d.c1 !== d.c2) }
       if (cur?.arrayRef && !cur.dynamic) return { value: null, formula: t, arrayRef: cur.arrayRef }
       return { value: null, formula: t, dynamic: needsArray(ast, multi) || topRange(ast, multi) || undefined }
@@ -353,7 +353,7 @@ export class Workbook implements DataSource {
     return { value: d ?? t }
   }
   /** 입력했을 때의 셀 상태를 문서에 반영하지 않고 미리 본다 */
-  preview(e: Edit): CellState { return this.interpret(e, e.sheet.get(e.row, e.col)) }
+  preview(e: Edit): CellState { return this.interpret(e, e.sheet.get(e.row, e.col), true) }
   /** 편집할 수 없으면 이유를 돌려준다 */
   editBlock(sheet: Sheet, row: number, col: number): string | null {
     const c = sheet.get(row, col)

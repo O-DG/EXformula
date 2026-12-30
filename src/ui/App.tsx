@@ -5,7 +5,7 @@ import { Editor } from './Editor'
 import { Grid } from './Grid'
 import { Icon } from './Icon'
 import { Panel } from './Panel'
-import { dropFile, exportReport, get, newFile, openFile, openPending, openSample, save, set, showSheet, undo, useStore } from './store'
+import { canUndoDraft, dropFile, exportReport, get, newFile, openFile, openPending, openSample, save, set, showSheet, undo, undoDraft, useStore } from './store'
 
 export function App() {
   const s = useStore()
@@ -29,8 +29,7 @@ export function App() {
       if (k === 'o') run(openFile)
       else if (k === 'n') run(newFile)
       else if (k === 's') run(() => save(e.shiftKey))
-      else if (k === 'z' && !editing) run(() => undo(e.shiftKey))
-      else if (k === 'y' && !editing) run(() => undo(true))
+      else if ((k === 'z' || k === 'y') && !(e.target instanceof HTMLInputElement)) run(() => (editing ? undoDraft : undo)(k === 'y' || e.shiftKey))
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -48,12 +47,12 @@ export function App() {
           <section className="left" style={{ flex: `${1 - right} 1 0` }}>
             <Grid />
             <SheetTabs />
+            <Splitter dir="y" onMove={y => setBottom(Math.min(innerHeight - 380, Math.max(90, innerHeight - y)))} />
+            <div style={{ height: bottom }} className="bottomwrap"><Bottom /></div>
           </section>
           <Splitter dir="x" onMove={x => { const r = main.current!.getBoundingClientRect(); setRight(Math.min(0.75, Math.max(0.25, (r.right - x) / r.width))) }} />
           <section className="right" style={{ flex: `${right} 1 0` }}><Panel /></section>
         </div>
-        <Splitter dir="y" onMove={y => setBottom(Math.min(innerHeight - 380, Math.max(90, innerHeight - y)))} />
-        <div style={{ height: bottom }} className="bottomwrap"><Bottom /></div>
       </> : <Welcome />}
       {drag && <div className="drop">여기에 놓으면 파일을 엽니다</div>}
       {s.busy && <div className="busy" role="status">{s.busy}</div>}
@@ -83,8 +82,8 @@ function Toolbar() {
       <Btn icon="save" title="저장 (Ctrl+S)" disabled={!has || (!s.wb!.dirty && !s.file?.fresh && s.draft === null)} onClick={() => void save()}>저장</Btn>
       <Btn icon="saveas" title="다른 이름으로 저장 (Ctrl+Shift+S)" disabled={!has} onClick={() => void save(true)} />
       <i className="sep" />
-      <Btn icon="undo" title="실행 취소 (Ctrl+Z)" disabled={!s.wb?.undoStack.length || s.draft !== null} onClick={() => undo()} />
-      <Btn icon="redo" title="다시 실행 (Ctrl+Y)" disabled={!s.wb?.redoStack.length || s.draft !== null} onClick={() => undo(true)} />
+      <Btn icon="undo" title="실행 취소 (Ctrl+Z)" disabled={s.draft !== null ? !canUndoDraft(false) : !s.wb?.undoStack.length} onClick={() => (s.draft !== null ? undoDraft() : undo())} />
+      <Btn icon="redo" title="다시 실행 (Ctrl+Y)" disabled={s.draft !== null ? !canUndoDraft(true) : !s.wb?.redoStack.length} onClick={() => (s.draft !== null ? undoDraft(true) : undo(true))} />
       <i className="sep" />
       <Btn icon="tint" title="수식 셀에 배경색 표시" disabled={!has} aria-pressed={s.highlight} onClick={() => set({ highlight: !s.highlight })}>수식 셀 표시</Btn>
       <div className="menuwrap">

@@ -58,7 +58,7 @@ export class Evaluator {
     switch (n.type) {
       case 'number': case 'string': case 'bool': return n.value
       case 'error': return new XlError(n.value)
-      case 'missing': return null
+      case 'missing': if (n.end > n.start) this.unsupported.add('아직 채우지 않은 칸이 있음'); return null
       case 'paren': return this.eval(n.arg)
       case 'array': return new Arr(n.rows.map(r => r.map(c => this.scalar(this.eval(c)))))
       case 'ref': return this.ref(n)

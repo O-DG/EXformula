@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CATALOG, argLabel, type FnInfo } from '../core/catalog'
-import { tokenize } from '../core/parser'
+import { hasHole, tokenize } from '../core/parser'
 import { rectName } from '../core/refs'
 import { Code } from './Code'
 import { analyze, cancel, commit, currentText, editCell, editPos, editorRef, focusEditor, gridRef, homeSheet, select, set, setDraft, show, useStore } from './store'
@@ -26,6 +26,7 @@ export function Editor() {
   const pre = useRef<HTMLPreElement>(null), [focus, setFocus] = useState(false), [pick, setPick] = useState(0), [closed, setClosed] = useState('')
   const [box, setBox] = useState<string | null>(null)
   const editing = s.draft !== null
+  const hole = editing && !focus && a.ast && hasHole(a.ast)
   const error = editing || cell?.error ? a.error : null
 
   useLayoutEffect(() => {
@@ -57,6 +58,7 @@ export function Editor() {
   const info = ctx && CATALOG.get(ctx.fn)
 
   const key = (e: React.KeyboardEvent) => {
+    if (e.key === 'F1' && info) { e.preventDefault(); set({ tab: 'tree', help: info.name }); return }
     if (e.nativeEvent.isComposing) return
     if (open) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick((pick + (e.key === 'ArrowDown' ? 1 : hints.length - 1)) % hints.length); return }
@@ -106,6 +108,7 @@ export function Editor() {
       </div>
       <div className="status">
         {error ? <span className="bad-msg">{error.message} <button className="link" onClick={() => focusEditor(error.pos)}>위치로 이동</button></span>
+          : hole ? <span className="dim">빈 칸(□)을 채우면 적용할 수 있습니다.</span>
           : info ? <Signature info={info} arg={ctx!.arg} />
           : a.ast ? <span>결과 <b className={a.known ? '' : 'stale'}>{a.known ? show(a.value, 90) : `계산할 수 없음 (${a.why})`}</b>{editing && ' · 아직 적용하지 않았습니다'}{cell?.arrayRef && !editing && ` · 배열 수식 ${rectName(cell.arrayRef)}`}</span>
           : cell?.spillOf !== undefined ? <span>배열 수식의 결과 셀입니다.</span>
@@ -124,5 +127,5 @@ export function cycle(ref: string): string {
 
 function Signature({ info, arg }: { info: FnInfo; arg: number }) {
   const i = Math.min(arg, info.args.length - 1)
-  return <span><code>{info.name}({info.args.map((x, k) => <span key={k}>{k > 0 && ', '}{k === i ? <b>{x}</b> : x}</span>)}{info.max === 255 && ', …'})</code> <span className="dim">{info.desc}{info.args.length > 0 && ` 지금 입력: ${argLabel(info.name, arg)}`}</span></span>
+  return <span><code>{info.name}({info.args.map((x, k) => <span key={k}>{k > 0 && ', '}{k === i ? <b>{x}</b> : x}</span>)}{info.max === 255 && ', …'})</code> <span className="dim">{info.desc}{info.args.length > 0 && ` 지금 입력: ${argLabel(info.name, arg)}`}</span> <button className="link" onMouseDown={e => { e.preventDefault(); set({ tab: 'tree', help: info.name }) }}>도움말</button></span>
 }

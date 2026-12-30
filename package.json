@@ -1,7 +1,7 @@
 {
   "name": "exformula",
   "productName": "EXformula",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "엑셀 수식 시각화 · 검증 · 편집 도구",
   "author": "O-DG",
   "private": true,

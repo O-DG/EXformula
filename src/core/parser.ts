@@ -32,11 +32,14 @@ export type Node =
   | (Base & { type: 'array'; rows: Node[][] })
   | (Base & { type: 'missing' })
 
+/** 아직 채우지 않은 자리를 나타내는 글자. 편집 중인 수식에만 쓰고 셀에는 저장하지 않는다. */
+export const HOLE = '□'
+
 export class ParseError extends Error {
   constructor(message: string, public pos: number) { super(message) }
 }
 
-export type TokKind = 'num' | 'str' | 'err' | 'ref' | 'name' | 'func' | 'struct' | 'bool' | 'op' | 'ws'
+export type TokKind = 'num' | 'str' | 'err' | 'ref' | 'name' | 'func' | 'struct' | 'bool' | 'op' | 'ws' | 'hole'
 export interface Token { kind: TokKind; text: string; start: number; end: number; ref?: RefNode; sheet?: string; sheetEnd?: string; book?: string; table?: string }
 
 const WS = /\s+/y
@@ -105,6 +108,7 @@ export function tokenize(src: string, tolerant = false): Token[] {
   while (i < src.length) {
     let m = at(WS, src, i)
     if (m) { push('ws', m[0].length); continue }
+    if (src[i] === HOLE) { push('hole', 1); continue }
     if (src[i] === '"') {
       let j = i + 1
       for (; j < src.length; j++) if (src[j] === '"') { if (src[j + 1] === '"') j++; else break }
@@ -159,7 +163,8 @@ export function tokenize(src: string, tolerant = false): Token[] {
 
 const PREC: Record<string, number> = { '=': 1, '<>': 1, '<': 1, '>': 1, '<=': 1, '>=': 1, '&': 2, '+': 3, '-': 3, '*': 4, '/': 4, '^': 5 }
 
-export function parse(src: string): Node {
+/** holes를 켜면 빈 칸(□)을 'missing' 노드로 받아들인다 */
+export function parse(src: string, holes = false): Node {
   const all = tokenize(src)
   const toks: (Token & { ws: boolean })[] = []
   let ws = false
@@ -258,6 +263,9 @@ export function parse(src: string): Node {
         const a = args()
         return { type: 'func', name: t.text.toUpperCase(), args: a.args, start: t.start, end: a.end }
       }
+      case 'hole':
+        if (!holes) return fail('빈 칸(□)을 채워야 적용할 수 있습니다.')
+        p++; return { type: 'missing', ...base }
       case 'op':
         if (t.text === '(') {
           p++
@@ -298,6 +306,9 @@ export function parse(src: string): Node {
   if (p < toks.length) fail(isOp(')') ? '짝이 맞지 않는 닫는 괄호입니다.' : `예상하지 못한 내용입니다: ${toks[p].text}`)
   return n
 }
+
+export const isHole = (n: Node) => n.type === 'missing' && n.end > n.start
+export const hasHole = (n: Node): boolean => isHole(n) || children(n).some(hasHole)
 
 export function children(n: Node): Node[] {
   switch (n.type) {
@@ -369,7 +380,7 @@ export function relativeKey(src: string, row: number, col: number): string {
 
 /** 긴 수식을 들여쓰기한 여러 줄로 정리한다. 결과도 Excel에서 그대로 유효하다. */
 export function formatFormula(src: string, width = 48): string {
-  const ast = parse(src)
+  const ast = parse(src, true)
   const flat = (n: Node) => src.slice(n.start, n.end).replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|\s*\n\s*/g, s => (s[0] === '"' || s[0] === "'" ? s : ' '))
   const pad = (d: number) => '  '.repeat(d)
   function go(n: Node, d: number): string {

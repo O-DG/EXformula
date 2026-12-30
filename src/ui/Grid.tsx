@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MAX_COL, MAX_ROW, cellKey, colName, rectName, type Rect } from '../core/refs'
 import { isErr } from '../core/values'
 import type { Severity } from '../core/lint'
+import { startDrag } from './dnd'
 import {
-  canPoint, cellInput, cellText, clearCells, commit, copy, currentText, editPos, fill, focusEditor, get, gridRef, homeSheet, paste, pointTo, refColors, select, selRect, setDraft, useStore,
+  canPoint, cellInput, cellText, clearCells, commit, copy, currentText, editPos, fill, focusEditor, get, gridRef, homeSheet, paste, pointTo, refColors, refFor, restore, select, selRect, setDraft, snap, useStore, type Snap,
 } from './store'
 
 const RH = 24, HH = 24, HW = 52
@@ -11,7 +12,7 @@ const RH = 24, HH = 24, HW = 52
 export function Grid() {
   const s = useStore(), sheet = s.sheet!, wb = s.wb!
   const [view, setView] = useState({ top: 0, left: 0, w: 800, h: 500 })
-  const anchor = useRef<{ row: number; col: number; point: boolean } | null>(null)
+  const anchor = useRef<{ row: number; col: number; mode: 'select' | 'point' | 'lift'; before?: Snap } | null>(null)
 
   const rows = Math.min(MAX_ROW, Math.max(100, sheet.maxRow + 40, s.sel.row + 20)), cols = Math.min(MAX_COL, Math.max(26, sheet.maxCol + 6, s.sel.col + 4))
   const xs = useMemo(() => {
@@ -59,19 +60,32 @@ export function Grid() {
     const h = hit(e), full: Rect = h.head === 'col' ? { r1: 0, r2: MAX_ROW - 1, c1: h.col, c2: h.col } : h.head === 'row' ? { r1: h.row, r2: h.row, c1: 0, c2: MAX_COL - 1 } : { r1: h.row, r2: h.row, c1: h.col, c2: h.col }
     if (get().draft !== null) {
       e.preventDefault()
-      if (canPoint()) { pointTo(full); if (!h.head) { anchor.current = { ...h, point: true }; g.setPointerCapture(e.pointerId) } return }
+      if (canPoint()) { const before = snap(); pointTo(full); if (!h.head) { anchor.current = { ...h, mode: 'point', before }; g.setPointerCapture(e.pointerId) } return }
+      if (get().tab === 'tree' && !h.head) { anchor.current = { ...h, mode: 'lift' }; g.setPointerCapture(e.pointerId); return }
       if (!commit()) return
     }
     if (h.head) { select(h.head === 'row' ? h.row : 0, h.head === 'col' ? h.col : 0); select(h.head === 'row' ? h.row : Math.max(0, sheet.maxRow), h.head === 'col' ? h.col : Math.max(0, sheet.maxCol), true); return }
     select(h.row, h.col, e.shiftKey)
-    if (!e.shiftKey) anchor.current = { ...h, point: false }
+    if (!e.shiftKey) anchor.current = { ...h, mode: 'select' }
     g.setPointerCapture(e.pointerId)
   }
   const move = (e: React.PointerEvent) => {
     const a = anchor.current
     if (!a || !gridRef.current!.hasPointerCapture(e.pointerId)) return
-    const h = hit(e)
-    if (a.point) pointTo({ r1: Math.min(a.row, h.row), r2: Math.max(a.row, h.row), c1: Math.min(a.col, h.col), c2: Math.max(a.col, h.col) })
+    // 편집 중에 셀을 누른 채 구조 화면으로 넘어가면 그 셀을 끌어다 놓는 동작이 된다 (지나온 칸은 범위에 넣지 않는다)
+    if (a.mode !== 'select' && document.elementFromPoint(e.clientX, e.clientY)?.closest('.treebox')) {
+      anchor.current = null
+      gridRef.current!.releasePointerCapture(e.pointerId)
+      if (a.before) restore(a.before)
+      const text = refFor({ r1: a.row, r2: a.row, c1: a.col, c2: a.col })
+      startDrag(e, { label: text, item: { kind: 'text', text } }, true)
+      return
+    }
+    const g = gridRef.current!.getBoundingClientRect()
+    if (a.mode !== 'select' && e.clientX > g.right) return
+    const h = hit(e), rect = { r1: Math.min(a.row, h.row), r2: Math.max(a.row, h.row), c1: Math.min(a.col, h.col), c2: Math.max(a.col, h.col) }
+    if (a.mode === 'point') pointTo(rect)
+    else if (a.mode === 'lift') return
     else if (h.row !== get().sel.row2 || h.col !== get().sel.col2) select(h.row, h.col, true)
   }
   const begin = (t: string) => setDraft(t, t.length, true)
@@ -130,7 +144,7 @@ export function Grid() {
   return (
     <div className="grid" ref={gridRef} tabIndex={0} role="grid" aria-label={`${sheet.name} 시트, 선택 ${rectName(sel)}`} aria-rowcount={rows} aria-colcount={cols}
       onScroll={e => setView({ top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft, w: e.currentTarget.clientWidth, h: e.currentTarget.clientHeight })}
-      onPointerDown={down} onPointerMove={move} onPointerUp={() => { anchor.current = null }}
+      onPointerDown={down} onPointerMove={move} onPointerUp={() => { const a = anchor.current; anchor.current = null; if (a?.mode === 'lift' && commit()) select(a.row, a.col) }}
       onDoubleClick={() => { if (get().draft === null) begin(cellInput(sheet.get(s.sel.row, s.sel.col))); else focusEditor() }} onKeyDown={key}
       onCopy={e => { e.preventDefault(); e.clipboardData.setData('text/plain', copy()) }} onPaste={e => { e.preventDefault(); paste(e.clipboardData.getData('text/plain')) }}>
       <div className="canvas" style={{ width: HW + xs[cols], height: HH + rows * RH }}>
