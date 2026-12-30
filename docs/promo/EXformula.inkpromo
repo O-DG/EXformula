@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "design": {
+    "title": "EXformula",
+    "tagline": "엑셀 수식을 눈으로 보고, 검증하고, 고칩니다",
+    "version": "1.1.0",
+    "category": "Excel Tool",
+    "items": [
+      "수식을 트리로 펼쳐 부분마다 계산값 표시",
+      "끌어다 놓아 수식 만들기와 고치기",
+      "순환 참조·빠진 범위 등 21가지 검증",
+      "함수 211개의 설명과 예제"
+    ],
+    "footer": "github.com/O-DG/EXformula",
+    "theme": "green",
+    "background": "rings",
+    "icon": "drop",
+    "icon_file": "D:\\local_projects\\EXformula\\docs\\promo\\symbol.svg",
+    "screenshot": "",
+    "seed": 1
+  }
+}
